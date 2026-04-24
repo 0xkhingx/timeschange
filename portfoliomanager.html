@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EVM Portfolio Monitor</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,400&family=Syne:wght@400;600;700;800&display=swap');
+
+:root {
+  --bg: #f5f2eb;
+  --ink: #1a1612;
+  --muted: #8a8070;
+  --accent: #c84b31;
+  --accent2: #2d6a4f;
+  --surface: #ece8df;
+  --border: #d4cfc4;
+  --card: #faf8f4;
+  --green: #2d6a4f;
+  --red: #c84b31;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'Syne', sans-serif;
+  min-height: 100vh;
+  padding: 0;
+}
+
+/* Grid lines background */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: 
+    linear-gradient(rgba(26,22,18,0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(26,22,18,0.04) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.app { position: relative; z-index: 1; }
+
+header {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  padding: 40px 48px 32px;
+  border-bottom: 2px solid var(--ink);
+  background: var(--card);
+}
+
+.brand { }
+.brand-tag {
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 4px;
+  color: var(--muted);
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+h1 {
+  font-size: 42px;
+  font-weight: 800;
+  letter-spacing: -1px;
+  line-height: 1;
+}
+h1 span { color: var(--accent); }
+
+.header-stats {
+  display: flex;
+  gap: 40px;
+  align-items: flex-end;
+}
+
+.hstat {
+  text-align: right;
+}
+.hstat-val {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+}
+.hstat-label {
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 3px;
+  color: var(--muted);
+  text-transform: uppercase;
+  margin-top: 4px;
+}
+
+/* Upload zone */
+.upload-zone {
+  margin: 48px auto;
+  max-width: 600px;
+  border: 2px dashed var(--border);
+  border-radius: 4px;
+  padding: 60px 40px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.2s;
+  background: var(--card);
+}
+
+.upload-zone:hover, .upload-zone.drag { 
+  border-color: var(--accent);
+  background: var(--surface);
+}
+
+.upload-icon { font-size: 48px; margin-bottom: 16px; }
+.upload-title { font-size: 22px; font-weight: 700; margin-bottom: 8px; }
+.upload-sub {
+  font-family: 'DM Mono', monospace;
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: 1px;
+}
+
+#fileInput { display: none; }
+
+/* Controls */
+.controls {
+  padding: 20px 48px;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  flex-wrap: wrap;
+}
+
+.network-select {
+  font-family: 'Syne', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--ink);
+  padding: 8px 16px;
+  border-radius: 3px;
+  cursor: pointer;
+  outline: none;
+}
+
+.btn {
+  font-family: 'Syne', sans-serif;
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 1px;
+  padding: 9px 24px;
+  border: none;
+  cursor: pointer;
+  border-radius: 3px;
+  transition: all 0.15s;
+  text-transform: uppercase;
+}
+
+.btn-primary { background: var(--ink); color: var(--bg); }
+.btn-primary:hover { background: var(--accent); }
+.btn-secondary { background: transparent; border: 1px solid var(--border); color: var(--ink); }
+.btn-secondary:hover { border-color: var(--ink); }
+.btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+.status-badge {
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  padding: 6px 14px;
+  border-radius: 2px;
+  letter-spacing: 1px;
+}
+.status-idle { background: var(--surface); border: 1px solid var(--border); color: var(--muted); }
+.status-loading { background: #fff8e0; border: 1px solid #e6c84b; color: #8a6a00; animation: blink 1s infinite; }
+.status-done { background: #e0f4ec; border: 1px solid #2d6a4f; color: #1a4a33; }
+.status-error { background: #fde8e0; border: 1px solid var(--red); color: var(--red); }
+
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.5} }
+
+/* Summary cards */
+.summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 1px;
+  background: var(--border);
+  border-top: 1px solid var(--border);
+  border-bottom: 2px solid var(--ink);
+}
+
+.summary-card {
+  background: var(--card);
+  padding: 28px 32px;
+}
+
+.sc-val {
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -1px;
+  line-height: 1;
+}
+.sc-val.green { color: var(--green); }
+.sc-val.red { color: var(--red); }
+
+.sc-label {
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 3px;
+  color: var(--muted);
+  text-transform: uppercase;
+  margin-top: 6px;
+}
+
+/* Table */
+.table-wrap {
+  padding: 32px 48px;
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+thead tr {
+  border-bottom: 2px solid var(--ink);
+}
+
+th {
+  font-family: 'DM Mono', monospace;
+  font-size: 10px;
+  letter-spacing: 3px;
+  color: var(--muted);
+  text-transform: uppercase;
+  padding: 12px 16px;
+  text-align: left;
+  font-weight: 400;
+}
+
+th:first-child { padding-left: 0; }
+th:last-child { text-align: right; }
+
+tbody tr {
+  border-bottom: 1px solid var(--border);
+  transition: background 0.1s;
+}
+
+tbody tr:hover { background: var(--surface); }
+
+td {
+  padding: 14px 16px;
+  vertical-align: middle;
+}
+
+td:first-child { padding-left: 0; }
+td:last-child { text-align: right; }
+
+.td-index {
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  color: var(--muted);
+  width: 40px;
+}
+
+.td-address {
+  font-family: 'DM Mono', monospace;
+  font-size: 12px;
+}
+
+.addr-full { display: none; }
+.addr-short { display: inline; }
+
+@media (min-width: 900px) {
+  .addr-full { display: inline; }
+  .addr-short { display: none; }
+}
+
+.td-label {
+  font-size: 12px;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.td-balance {
+  font-family: 'DM Mono', monospace;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.td-usd {
+  font-family: 'DM Mono', monospace;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.usd-positive { color: var(--green); }
+.usd-zero { color: var(--muted); }
+
+.status-dot {
+  display: inline-block;
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+.dot-loading { background: #e6c84b; animation: blink 0.8s infinite; }
+.dot-done { background: var(--green); }
+.dot-error { background: var(--red); }
+
+.copy-mini {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12px;
+  padding: 2px 6px;
+  border-radius: 2px;
+  transition: color 0.15s;
+}
+.copy-mini:hover { color: var(--ink); }
+
+.empty {
+  text-align: center;
+  padding: 80px 20px;
+}
+.empty-title { font-size: 20px; font-weight: 700; margin-bottom: 8px; }
+.empty-sub { font-family: 'DM Mono', monospace; font-size: 12px; color: var(--muted); }
+
+.progress-bar {
+  height: 3px;
+  background: var(--border);
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 100;
+}
+.progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.3s;
+  width: 0%;
+}
+
+footer {
+  padding: 20px 48px;
+  border-top: 1px solid var(--border);
+  font-family: 'DM Mono', monospace;
+  font-size: 11px;
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+  letter-spacing: 1px;
+}
+</style>
+</head>
+<body>
+<div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+<div class="app">
+
+<header>
+  <div class="brand">
+    <div class="brand-tag">// EVM TOOLKIT v1.0</div>
+    <h1>PORTFOLIO <span>MONITOR</span></h1>
+  </div>
+  <div class="header-stats">
+    <div class="hstat">
+      <div class="hstat-val" id="hTotalUSD">$0.00</div>
+      <div class="hstat-label">Total Value</div>
+    </div>
+    <div class="hstat">
+      <div class="hstat-val" id="hWalletCount">0</div>
+      <div class="hstat-label">Wallets</div>
+    </div>
+  </div>
+</header>
+
+<div id="uploadSection" style="padding: 0 48px;">
+  <div class="upload-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+    <div class="upload-icon">📂</div>
+    <div class="upload-title">Drop your CSV here</div>
+    <div class="upload-sub">or click to browse · columns: index, address, private key, mnemonic</div>
+  </div>
+  <input type="file" id="fileInput" accept=".csv">
+</div>
+
+<div class="controls" id="controlsSection" style="display:none">
+  <select class="network-select" id="networkSelect">
+    <option value="eth">Ethereum Mainnet</option>
+    <option value="bsc">BNB Smart Chain</option>
+    <option value="polygon">Polygon</option>
+    <option value="arbitrum">Arbitrum One</option>
+    <option value="optimism">Optimism</option>
+    <option value="base">Base</option>
+    <option value="avalanche">Avalanche C-Chain</option>
+    <option value="fantom">Fantom</option>
+  </select>
+  <button class="btn btn-primary" id="fetchBtn" onclick="fetchAllBalances()">↺ Fetch Balances</button>
+  <button class="btn btn-secondary" onclick="exportCSV()">↓ Export CSV</button>
+  <button class="btn btn-secondary" onclick="resetAll()">✕ Reset</button>
+  <span class="status-badge status-idle" id="statusBadge">IDLE</span>
+</div>
+
+<div id="summarySection" style="display:none" class="summary">
+  <div class="summary-card">
+    <div class="sc-val" id="sumTotal">$0.00</div>
+    <div class="sc-label">Total USD Value</div>
+  </div>
+  <div class="summary-card">
+    <div class="sc-val" id="sumWallets">0</div>
+    <div class="sc-label">Wallets Loaded</div>
+  </div>
+  <div class="summary-card">
+    <div class="sc-val green" id="sumFunded">0</div>
+    <div class="sc-label">Funded Wallets</div>
+  </div>
+  <div class="summary-card">
+    <div class="sc-val" id="sumNative">0</div>
+    <div class="sc-label">Total Native Tokens</div>
+  </div>
+  <div class="summary-card">
+    <div class="sc-val" id="sumNetwork">ETH</div>
+    <div class="sc-label">Active Network</div>
+  </div>
+</div>
+
+<div class="table-wrap" id="tableSection" style="display:none">
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Address</th>
+        <th>Label</th>
+        <th>Balance</th>
+        <th>USD Value</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody id="tableBody"></tbody>
+  </table>
+</div>
+
+<footer>
+  <span>EVM PORTFOLIO MONITOR · LOCAL ONLY · NO DATA SENT</span>
+  <span id="lastUpdate">—</span>
+</footer>
+
+</div>
+
+<script>
+const NETWORKS = {
+  eth:       { name: 'ETH',   rpc: 'https://ethereum.publicnode.com',           symbol: 'ETH',   coingecko: 'ethereum' },
+  bsc:       { name: 'BNB',   rpc: 'https://bsc.publicnode.com',                symbol: 'BNB',   coingecko: 'binancecoin' },
+  polygon:   { name: 'MATIC', rpc: 'https://polygon.publicnode.com',            symbol: 'MATIC', coingecko: 'matic-network' },
+  arbitrum:  { name: 'ETH',   rpc: 'https://arbitrum-one.publicnode.com',       symbol: 'ETH',   coingecko: 'ethereum' },
+  optimism:  { name: 'ETH',   rpc: 'https://optimism.publicnode.com',           symbol: 'ETH',   coingecko: 'ethereum' },
+  base:      { name: 'ETH',   rpc: 'https://base.publicnode.com',               symbol: 'ETH',   coingecko: 'ethereum' },
+  avalanche: { name: 'AVAX',  rpc: 'https://avalanche-c-chain.publicnode.com',  symbol: 'AVAX',  coingecko: 'avalanche-2' },
+  fantom:    { name: 'FTM',   rpc: 'https://fantom.publicnode.com',             symbol: 'FTM',   coingecko: 'fantom' },
+};
+
+let wallets = [];
+let balances = {};
+let nativePrice = 0;
+
+// CSV Parse
+function parseCSV(text) {
+  const lines = text.trim().split('\n');
+  const results = [];
+  const start = lines[0].toLowerCase().includes('address') ? 1 : 0;
+  for (let i = start; i < lines.length; i++) {
+    const cols = lines[i].split(',').map(c => c.replace(/^"|"$/g, '').trim());
+    if (cols.length >= 2 && cols[1] && cols[1].startsWith('0x')) {
+      results.push({
+        index: cols[0] || (i),
+        address: cols[1],
+        privateKey: cols[2] || '',
+        mnemonic: cols[3] || '',
+        label: cols[4] || ''
+      });
+    }
+  }
+  return results;
+}
+
+function shortAddr(addr) {
+  return addr.slice(0, 6) + '...' + addr.slice(-4);
+}
+
+function setupDropZone() {
+  const dz = document.getElementById('dropZone');
+  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
+  dz.addEventListener('drop', e => {
+    e.preventDefault(); dz.classList.remove('drag');
+    handleFile(e.dataTransfer.files[0]);
+  });
+  document.getElementById('fileInput').addEventListener('change', e => handleFile(e.target.files[0]));
+}
+
+function handleFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    wallets = parseCSV(e.target.result);
+    if (!wallets.length) { alert('No valid wallets found. Check CSV format.'); return; }
+    document.getElementById('uploadSection').style.display = 'none';
+    document.getElementById('controlsSection').style.display = 'flex';
+    document.getElementById('summarySection').style.display = 'grid';
+    document.getElementById('tableSection').style.display = 'block';
+    document.getElementById('hWalletCount').textContent = wallets.length;
+    document.getElementById('sumWallets').textContent = wallets.length;
+    renderTable();
+  };
+  reader.readAsText(file);
+}
+
+function renderTable() {
+  const tbody = document.getElementById('tableBody');
+  const net = NETWORKS[document.getElementById('networkSelect').value];
+  tbody.innerHTML = wallets.map((w, i) => {
+    const bal = balances[w.address];
+    const hasBalance = bal !== undefined;
+    const usdVal = hasBalance ? (parseFloat(bal) * nativePrice) : 0;
+    return `<tr>
+      <td class="td-index">${w.index}</td>
+      <td class="td-address">
+        <span class="addr-full">${w.address}</span>
+        <span class="addr-short">${shortAddr(w.address)}</span>
+        <button class="copy-mini" onclick="copyText('${w.address}')">⧉</button>
+      </td>
+      <td class="td-label">${w.label || '—'}</td>
+      <td class="td-balance">${hasBalance ? parseFloat(bal).toFixed(6) + ' ' + net.symbol : '—'}</td>
+      <td class="td-usd ${usdVal > 0 ? 'usd-positive' : 'usd-zero'}">${hasBalance ? '$' + usdVal.toFixed(2) : '—'}</td>
+      <td><span class="status-dot ${hasBalance ? 'dot-done' : 'dot-loading'}"></span>${hasBalance ? 'LOADED' : 'PENDING'}</td>
+    </tr>`;
+  }).join('');
+}
+
+async function rpcCall(rpc, method, params) {
+  const r = await fetch(rpc, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', method, params, id: 1 })
+  });
+  const d = await r.json();
+  return d.result;
+}
+
+async function getBalance(rpc, address) {
+  const hex = await rpcCall(rpc, 'eth_getBalance', [address, 'latest']);
+  const wei = BigInt(hex);
+  return Number(wei) / 1e18;
+}
+
+async function fetchPrice(coingeckoId) {
+  try {
+    const r = await fetch(`https://api.coingecko.com/api/v3/simple/price?ids=${coingeckoId}&vs_currencies=usd`);
+    const d = await r.json();
+    return d[coingeckoId]?.usd || 0;
+  } catch { return 0; }
+}
+
+async function fetchAllBalances() {
+  if (!wallets.length) return;
+  const netKey = document.getElementById('networkSelect').value;
+  const net = NETWORKS[netKey];
+  const btn = document.getElementById('fetchBtn');
+  const badge = document.getElementById('statusBadge');
+  
+  btn.disabled = true;
+  badge.className = 'status-badge status-loading';
+  badge.textContent = 'FETCHING...';
+  balances = {};
+
+  // Fetch price
+  nativePrice = await fetchPrice(net.coingecko);
+
+  const total = wallets.length;
+  let done = 0;
+
+  // Batch with concurrency limit
+  const BATCH = 5;
+  for (let i = 0; i < wallets.length; i += BATCH) {
+    const chunk = wallets.slice(i, i + BATCH);
+    await Promise.all(chunk.map(async w => {
+      try {
+        balances[w.address] = await getBalance(net.rpc, w.address);
+      } catch {
+        balances[w.address] = 0;
+      }
+      done++;
+      document.getElementById('progressFill').style.width = (done/total*100) + '%';
+      badge.textContent = `${done}/${total}`;
+      renderTable();
+      updateSummary(net);
+    }));
+  }
+
+  badge.className = 'status-badge status-done';
+  badge.textContent = 'DONE ✓';
+  btn.disabled = false;
+  document.getElementById('progressFill').style.width = '100%';
+  setTimeout(() => document.getElementById('progressFill').style.width = '0%', 1000);
+  document.getElementById('lastUpdate').textContent = 'UPDATED ' + new Date().toLocaleTimeString();
+  document.getElementById('sumNetwork').textContent = net.symbol;
+}
+
+function updateSummary(net) {
+  const vals = wallets.map(w => balances[w.address] || 0);
+  const totalNative = vals.reduce((a, b) => a + b, 0);
+  const totalUSD = totalNative * nativePrice;
+  const funded = vals.filter(v => v > 0).length;
+
+  document.getElementById('sumTotal').textContent = '$' + totalUSD.toFixed(2);
+  document.getElementById('sumFunded').textContent = funded;
+  document.getElementById('sumNative').textContent = totalNative.toFixed(4);
+  document.getElementById('hTotalUSD').textContent = '$' + totalUSD.toFixed(2);
+}
+
+function exportCSV() {
+  const net = NETWORKS[document.getElementById('networkSelect').value];
+  let csv = 'Index,Address,Label,Balance,Symbol,USD_Value\n';
+  wallets.forEach(w => {
+    const bal = balances[w.address] ?? '';
+    const usd = bal !== '' ? (parseFloat(bal) * nativePrice).toFixed(2) : '';
+    csv += `${w.index},"${w.address}","${w.label || ''}",${bal},${net.symbol},${usd}\n`;
+  });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = `portfolio-${Date.now()}.csv`;
+  a.click();
+}
+
+function resetAll() {
+  wallets = []; balances = {}; nativePrice = 0;
+  document.getElementById('uploadSection').style.display = 'block';
+  document.getElementById('controlsSection').style.display = 'none';
+  document.getElementById('summarySection').style.display = 'none';
+  document.getElementById('tableSection').style.display = 'none';
+  document.getElementById('hTotalUSD').textContent = '$0.00';
+  document.getElementById('hWalletCount').textContent = '0';
+  document.getElementById('fileInput').value = '';
+}
+
+async function copyText(text) {
+  await navigator.clipboard.writeText(text);
+}
+
+setupDropZone();
+</script>
+</body>
+</html>

@@ -1,0 +1,1231 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>🧬 Molecular Formula Parser</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&family=Exo+2:wght@300;400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --green: #00ff9d;
+        --green-dim: #00b86e;
+        --green-dark: #003d25;
+        --cyan: #00e5ff;
+        --amber: #ffb300;
+        --red: #ff4444;
+        --bg: #060a0a;
+        --surface: #0b1212;
+        --surface2: #0f1a1a;
+        --border: rgba(0, 255, 157, 0.15);
+        --border-glow: rgba(0, 255, 157, 0.4);
+        --text: #c8ffe8;
+        --muted: #4a7a60;
+        --radius: 4px;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        font-family: "Exo 2", sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+        overflow-x: hidden;
+        cursor: crosshair;
+      }
+
+      /* Scanline overlay */
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        background: repeating-linear-gradient(
+          0deg,
+          transparent,
+          transparent 2px,
+          rgba(0, 0, 0, 0.08) 2px,
+          rgba(0, 0, 0, 0.08) 4px
+        );
+        pointer-events: none;
+        z-index: 1000;
+      }
+
+      /* Grid background */
+      .grid-bg {
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        background-image:
+          linear-gradient(rgba(0, 255, 157, 0.03) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(0, 255, 157, 0.03) 1px, transparent 1px);
+        background-size: 40px 40px;
+        animation: gridShift 20s linear infinite;
+      }
+      @keyframes gridShift {
+        0% {
+          background-position: 0 0;
+        }
+        100% {
+          background-position: 40px 40px;
+        }
+      }
+
+      /* Corner decorations */
+      .corner {
+        position: fixed;
+        width: 60px;
+        height: 60px;
+        opacity: 0.3;
+        z-index: 2;
+      }
+      .corner-tl {
+        top: 16px;
+        left: 16px;
+        border-top: 2px solid var(--green);
+        border-left: 2px solid var(--green);
+      }
+      .corner-tr {
+        top: 16px;
+        right: 16px;
+        border-top: 2px solid var(--green);
+        border-right: 2px solid var(--green);
+      }
+      .corner-bl {
+        bottom: 16px;
+        left: 16px;
+        border-bottom: 2px solid var(--green);
+        border-left: 2px solid var(--green);
+      }
+      .corner-br {
+        bottom: 16px;
+        right: 16px;
+        border-bottom: 2px solid var(--green);
+        border-right: 2px solid var(--green);
+      }
+
+      /* Floating particles */
+      .particles {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 1;
+        overflow: hidden;
+      }
+      .particle {
+        position: absolute;
+        width: 2px;
+        height: 2px;
+        background: var(--green);
+        border-radius: 50%;
+        animation: drift linear infinite;
+        opacity: 0;
+      }
+      @keyframes drift {
+        0% {
+          transform: translate(0, 0);
+          opacity: 0;
+        }
+        10% {
+          opacity: 0.6;
+        }
+        90% {
+          opacity: 0.6;
+        }
+        100% {
+          transform: translate(var(--dx), var(--dy));
+          opacity: 0;
+        }
+      }
+
+      .container {
+        position: relative;
+        z-index: 10;
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 2rem 1.5rem 5rem;
+      }
+
+      /* HEADER */
+      header {
+        text-align: center;
+        margin-bottom: 2.5rem;
+        animation: fadeIn 0.8s ease both;
+      }
+      @keyframes fadeIn {
+        from {
+          opacity: 0;
+          transform: translateY(-20px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      .header-badge {
+        display: inline-block;
+        font-family: "Share Tech Mono", monospace;
+        font-size: 0.7rem;
+        color: var(--green);
+        letter-spacing: 0.2em;
+        border: 1px solid var(--border-glow);
+        padding: 4px 14px;
+        border-radius: 2px;
+        margin-bottom: 1rem;
+        animation: pulse 2s ease-in-out infinite;
+      }
+      @keyframes pulse {
+        0%,
+        100% {
+          box-shadow: 0 0 6px rgba(0, 255, 157, 0.2);
+        }
+        50% {
+          box-shadow: 0 0 20px rgba(0, 255, 157, 0.5);
+        }
+      }
+
+      h1 {
+        font-family: "Orbitron", monospace;
+        font-weight: 900;
+        font-size: clamp(1.6rem, 4vw, 2.6rem);
+        color: var(--green);
+        text-shadow:
+          0 0 30px rgba(0, 255, 157, 0.5),
+          0 0 60px rgba(0, 255, 157, 0.2);
+        letter-spacing: 0.08em;
+        line-height: 1.2;
+      }
+      .subtitle {
+        font-family: "Share Tech Mono", monospace;
+        color: var(--muted);
+        font-size: 0.8rem;
+        margin-top: 0.5rem;
+        letter-spacing: 0.1em;
+      }
+
+      /* INPUT TERMINAL */
+      .terminal-box {
+        background: var(--surface);
+        border: 1px solid var(--border-glow);
+        border-radius: var(--radius);
+        padding: 1.5rem;
+        margin-bottom: 1.5rem;
+        box-shadow:
+          0 0 40px rgba(0, 255, 157, 0.08),
+          inset 0 0 40px rgba(0, 0, 0, 0.5);
+        animation: fadeIn 0.8s 0.1s ease both;
+      }
+      .terminal-header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 1.2rem;
+        padding-bottom: 0.8rem;
+        border-bottom: 1px solid var(--border);
+      }
+      .term-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+      }
+      .term-dot.r {
+        background: #ff5f57;
+      }
+      .term-dot.y {
+        background: #ffbd2e;
+      }
+      .term-dot.g {
+        background: #28ca42;
+      }
+      .term-title {
+        font-family: "Share Tech Mono", monospace;
+        font-size: 0.72rem;
+        color: var(--muted);
+        margin-left: 6px;
+        letter-spacing: 0.1em;
+      }
+
+      .input-row {
+        display: flex;
+        gap: 10px;
+        align-items: stretch;
+      }
+      .input-prompt {
+        font-family: "Share Tech Mono", monospace;
+        font-size: 1.1rem;
+        color: var(--green);
+        display: flex;
+        align-items: center;
+        padding: 0 8px;
+        white-space: nowrap;
+      }
+      .formula-input {
+        flex: 1;
+        background: transparent;
+        border: none;
+        border-bottom: 2px solid var(--green-dim);
+        color: var(--green);
+        font-family: "Share Tech Mono", monospace;
+        font-size: 1.5rem;
+        padding: 8px 4px;
+        outline: none;
+        letter-spacing: 0.08em;
+        transition:
+          border-color 0.2s,
+          text-shadow 0.2s;
+        caret-color: var(--green);
+      }
+      .formula-input:focus {
+        border-color: var(--green);
+        text-shadow: 0 0 12px rgba(0, 255, 157, 0.6);
+      }
+      .formula-input::placeholder {
+        color: var(--muted);
+        opacity: 1;
+      }
+
+      .parse-btn {
+        background: transparent;
+        border: 1px solid var(--green-dim);
+        color: var(--green);
+        font-family: "Orbitron", monospace;
+        font-size: 0.75rem;
+        font-weight: 700;
+        padding: 10px 20px;
+        border-radius: var(--radius);
+        cursor: pointer;
+        letter-spacing: 0.1em;
+        transition: all 0.2s;
+        white-space: nowrap;
+      }
+      .parse-btn:hover {
+        background: rgba(0, 255, 157, 0.1);
+        border-color: var(--green);
+        box-shadow: 0 0 16px rgba(0, 255, 157, 0.3);
+        transform: translateY(-1px);
+      }
+      .parse-btn:active {
+        transform: translateY(0);
+      }
+
+      /* PRESETS */
+      .presets {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+        margin-top: 1rem;
+      }
+      .preset-chip {
+        font-family: "Share Tech Mono", monospace;
+        font-size: 0.72rem;
+        padding: 4px 12px;
+        border: 1px solid var(--border);
+        border-radius: 2px;
+        background: transparent;
+        color: var(--muted);
+        cursor: pointer;
+        letter-spacing: 0.05em;
+        transition: all 0.15s;
+      }
+      .preset-chip:hover {
+        border-color: var(--cyan);
+        color: var(--cyan);
+        background: rgba(0, 229, 255, 0.05);
+        text-shadow: 0 0 8px rgba(0, 229, 255, 0.4);
+      }
+
+      /* ERROR */
+      .error-line {
+        display: none;
+        font-family: "Share Tech Mono", monospace;
+        font-size: 0.82rem;
+        color: var(--red);
+        margin-top: 0.8rem;
+        padding: 8px 12px;
+        border-left: 2px solid var(--red);
+        background: rgba(255, 68, 68, 0.06);
+      }
+      .error-line.show {
+        display: block;
+      }
+
+      /* RESULTS SECTION */
+      .results {
+        display: none;
+        animation: resultsIn 0.5s cubic-bezier(0.2, 0.8, 0.4, 1) both;
+      }
+      .results.show {
+        display: block;
+      }
+      @keyframes resultsIn {
+        from {
+          opacity: 0;
+          transform: translateY(16px) scale(0.98);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+      }
+
+      /* COMPOUND NAME BANNER */
+      .compound-banner {
+        border: 1px solid var(--border);
+        border-left: 3px solid var(--cyan);
+        background: linear-gradient(
+          135deg,
+          rgba(0, 229, 255, 0.04),
+          transparent
+        );
+        padding: 1rem 1.5rem;
+        margin-bottom: 1.2rem;
+        border-radius: var(--radius);
+      }
+      .compound-name {
+        font-family: "Orbitron", monospace;
+        font-size: 1.4rem;
+        font-weight: 700;
+        color: var(--cyan);
+        text-shadow: 0 0 20px rgba(0, 229, 255, 0.4);
+      }
+      .compound-formula-display {
+        font-family: "Share Tech Mono", monospace;
+        font-size: 0.85rem;
+        color: var(--muted);
+        margin-top: 4px;
+      }
+      .compound-type {
+        display: inline-block;
+        font-family: "Share Tech Mono", monospace;
+        font-size: 0.68rem;
+        padding: 3px 10px;
+        border: 1px solid rgba(255, 179, 0, 0.3);
+        color: var(--amber);
+        border-radius: 2px;
+        margin-top: 8px;
+        letter-spacing: 0.08em;
+      }
+
+      /* MOLAR MASS HERO */
+      .mass-hero {
+        background: var(--surface);
+        border: 1px solid var(--border-glow);
+        border-radius: var(--radius);
+        padding: 1.5rem;
+        margin-bottom: 1.2rem;
+        text-align: center;
+        box-shadow: 0 0 30px rgba(0, 255, 157, 0.06);
+        position: relative;
+        overflow: hidden;
+      }
+      .mass-hero::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(
+          ellipse at 50% 0%,
+          rgba(0, 255, 157, 0.06),
+          transparent 70%
+        );
+      }
+      .mass-label {
+        font-family: "Share Tech Mono", monospace;
+        font-size: 0.7rem;
+        color: var(--muted);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        margin-bottom: 0.5rem;
+      }
+      .mass-number {
+        font-family: "Orbitron", monospace;
+        font-size: clamp(2.5rem, 6vw, 4rem);
+        font-weight: 900;
+        color: var(--green);
+        text-shadow: 0 0 40px rgba(0, 255, 157, 0.6);
+        line-height: 1;
+        position: relative;
+        z-index: 1;
+        animation: countUp 0.6s ease both;
+      }
+      @keyframes countUp {
+        from {
+          opacity: 0;
+          transform: scale(0.7);
+        }
+        to {
+          opacity: 1;
+          transform: scale(1);
+        }
+      }
+      .mass-unit {
+        font-family: "Share Tech Mono", monospace;
+        font-size: 1rem;
+        color: var(--green-dim);
+        margin-top: 4px;
+      }
+      .mass-breakdown {
+        font-family: "Share Tech Mono", monospace;
+        font-size: 0.75rem;
+        color: var(--muted);
+        margin-top: 0.8rem;
+        line-height: 1.9;
+        text-align: left;
+        border-top: 1px solid var(--border);
+        padding-top: 0.8rem;
+        position: relative;
+        z-index: 1;
+      }
+
+      /* ATOM GRID */
+      .section-head {
+        font-family: "Share Tech Mono", monospace;
+        font-size: 0.7rem;
+        color: var(--muted);
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        margin-bottom: 0.8rem;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .section-head::after {
+        content: "";
+        flex: 1;
+        height: 1px;
+        background: var(--border);
+      }
+
+      .atom-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        gap: 10px;
+        margin-bottom: 1.2rem;
+      }
+      .atom-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 1rem;
+        position: relative;
+        overflow: hidden;
+        transition: all 0.2s;
+        animation: cardIn 0.4s ease both;
+        cursor: default;
+      }
+      .atom-card:hover {
+        border-color: var(--border-glow);
+        box-shadow: 0 0 20px rgba(0, 255, 157, 0.12);
+        transform: translateY(-3px) scale(1.02);
+      }
+      @keyframes cardIn {
+        from {
+          opacity: 0;
+          transform: translateY(12px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      .atom-symbol-big {
+        font-family: "Orbitron", monospace;
+        font-size: 2.4rem;
+        font-weight: 900;
+        line-height: 1;
+      }
+      .atom-element-name {
+        font-family: "Share Tech Mono", monospace;
+        font-size: 0.65rem;
+        color: var(--muted);
+        margin-top: 2px;
+        letter-spacing: 0.08em;
+      }
+      .atom-count {
+        position: absolute;
+        top: 10px;
+        right: 12px;
+        font-family: "Orbitron", monospace;
+        font-size: 1.4rem;
+        font-weight: 700;
+      }
+      .atom-mass-contrib {
+        font-family: "Share Tech Mono", monospace;
+        font-size: 0.68rem;
+        margin-top: 6px;
+        padding-top: 6px;
+        border-top: 1px solid var(--border);
+      }
+      .atom-pct {
+        position: absolute;
+        bottom: 8px;
+        right: 10px;
+        font-family: "Share Tech Mono", monospace;
+        font-size: 0.65rem;
+        color: var(--muted);
+      }
+      .pct-bar {
+        height: 2px;
+        border-radius: 1px;
+        margin-top: 4px;
+        transition: width 0.8s ease;
+      }
+
+      /* Periodic element colors */
+      .el-C {
+        --el: #a8ff78;
+      }
+      .el-H {
+        --el: #00e5ff;
+      }
+      .el-O {
+        --el: #ff5252;
+      }
+      .el-N {
+        --el: #448aff;
+      }
+      .el-P {
+        --el: #ffab40;
+      }
+      .el-S {
+        --el: #ffd740;
+      }
+      .el-Na {
+        --el: #ff80ab;
+      }
+      .el-Cl {
+        --el: #69f0ae;
+      }
+      .el-K {
+        --el: #ea80fc;
+      }
+      .el-Ca {
+        --el: #f0f0f0;
+      }
+      .el-Mg {
+        --el: #80cbc4;
+      }
+      .el-Fe {
+        --el: #ff8a65;
+      }
+      .el-Zn {
+        --el: #90caf9;
+      }
+      .el-Cu {
+        --el: #b0bec5;
+      }
+      .el-Br {
+        --el: #ff6e40;
+      }
+      .el-I {
+        --el: #ce93d8;
+      }
+      .el-F {
+        --el: #ccff90;
+      }
+      .el-Si {
+        --el: #b0bec5;
+      }
+      .el-default {
+        --el: #8888aa;
+      }
+
+      /* COMPOSITION PIE using conic-gradient */
+      .composition-section {
+        margin-bottom: 1.2rem;
+      }
+      .comp-row {
+        display: grid;
+        grid-template-columns: 160px 1fr;
+        gap: 1.2rem;
+        align-items: center;
+      }
+      .pie-wrap {
+        width: 160px;
+        height: 160px;
+        border-radius: 50%;
+        position: relative;
+        flex-shrink: 0;
+      }
+      .pie-inner {
+        position: absolute;
+        inset: 28px;
+        border-radius: 50%;
+        background: var(--surface);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+      }
+      .pie-center-val {
+        font-family: "Orbitron", monospace;
+        font-size: 1.1rem;
+        font-weight: 700;
+        color: var(--green);
+      }
+      .pie-center-lbl {
+        font-family: "Share Tech Mono", monospace;
+        font-size: 0.6rem;
+        color: var(--muted);
+        letter-spacing: 0.1em;
+      }
+      .legend {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+      }
+      .legend-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-family: "Share Tech Mono", monospace;
+        font-size: 0.78rem;
+      }
+      .legend-swatch {
+        width: 10px;
+        height: 10px;
+        border-radius: 2px;
+        flex-shrink: 0;
+      }
+      .legend-pct {
+        color: var(--muted);
+        margin-left: auto;
+      }
+
+      /* STATS ROW */
+      .stats-row {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+        gap: 10px;
+        margin-bottom: 1.2rem;
+      }
+      .stat-box {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 12px 14px;
+        transition: all 0.2s;
+      }
+      .stat-box:hover {
+        border-color: var(--border-glow);
+        box-shadow: 0 0 12px rgba(0, 255, 157, 0.1);
+      }
+      .stat-val {
+        font-family: "Orbitron", monospace;
+        font-size: 1.1rem;
+        font-weight: 700;
+        color: var(--cyan);
+      }
+      .stat-lbl {
+        font-family: "Share Tech Mono", monospace;
+        font-size: 0.65rem;
+        color: var(--muted);
+        margin-top: 3px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      /* SCROLLBAR */
+      ::-webkit-scrollbar {
+        width: 4px;
+      }
+      ::-webkit-scrollbar-track {
+        background: var(--bg);
+      }
+      ::-webkit-scrollbar-thumb {
+        background: var(--green-dark);
+        border-radius: 2px;
+      }
+
+      @media (max-width: 520px) {
+        .comp-row {
+          grid-template-columns: 1fr;
+        }
+        .pie-wrap {
+          margin: 0 auto;
+        }
+        .input-row {
+          flex-direction: column;
+        }
+        .parse-btn {
+          width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="grid-bg"></div>
+    <div class="corner corner-tl"></div>
+    <div class="corner corner-tr"></div>
+    <div class="corner corner-bl"></div>
+    <div class="corner corner-br"></div>
+    <div class="particles" id="particles"></div>
+
+    <div class="container">
+      <header>
+        <div class="header-badge">
+          ◈ BIOCHEM LAB · DAY 03 · MOLECULAR ANALYSIS ◈
+        </div>
+        <h1>MOLECULAR<br />FORMULA PARSER</h1>
+        <p class="subtitle">> ENTER FORMULA · SCAN ATOMS · COMPUTE MASS _</p>
+      </header>
+
+      <div class="terminal-box">
+        <div class="terminal-header">
+          <div class="term-dot r"></div>
+          <div class="term-dot y"></div>
+          <div class="term-dot g"></div>
+          <span class="term-title"
+            >molecular-parser v1.0.0 — input terminal</span
+          >
+        </div>
+
+        <div class="input-row">
+          <span class="input-prompt">$&gt;&nbsp;</span>
+          <input
+            class="formula-input"
+            id="formula-input"
+            type="text"
+            placeholder="C6H12O6"
+            maxlength="80"
+            onkeydown="if (event.key === 'Enter') parseFormula();"
+          />
+          <button class="parse-btn" onclick="parseFormula()">[ PARSE ]</button>
+        </div>
+
+        <div class="error-line" id="error-line"></div>
+
+        <div class="presets">
+          <span
+            style="
+              font-family: &quot;Share Tech Mono&quot;, monospace;
+              font-size: 0.68rem;
+              color: var(--muted);
+              align-self: center;
+            "
+            >PRESETS →</span
+          >
+          <button
+            class="preset-chip"
+            onclick="loadPreset('C6H12O6', 'Glucose')"
+          >
+            C₆H₁₂O₆ glucose
+          </button>
+          <button class="preset-chip" onclick="loadPreset('C2H5OH', 'Ethanol')">
+            C₂H₅OH ethanol
+          </button>
+          <button
+            class="preset-chip"
+            onclick="loadPreset('C8H10N4O2', 'Caffeine')"
+          >
+            C₈H₁₀N₄O₂ caffeine
+          </button>
+          <button
+            class="preset-chip"
+            onclick="loadPreset('C27H46O', 'Cholesterol')"
+          >
+            C₂₇H₄₆O cholesterol
+          </button>
+          <button class="preset-chip" onclick="loadPreset('C9H8O4', 'Aspirin')">
+            C₉H₈O₄ aspirin
+          </button>
+          <button class="preset-chip" onclick="loadPreset('NaCl', 'Salt')">
+            NaCl table salt
+          </button>
+          <button
+            class="preset-chip"
+            onclick="loadPreset('H2SO4', 'Sulfuric Acid')"
+          >
+            H₂SO₄ sulfuric acid
+          </button>
+          <button
+            class="preset-chip"
+            onclick="loadPreset('C12H22O11', 'Sucrose')"
+          >
+            C₁₂H₂₂O₁₁ sucrose
+          </button>
+          <button
+            class="preset-chip"
+            onclick="loadPreset('C3H7NO2', 'Alanine')"
+          >
+            C₃H₇NO₂ alanine
+          </button>
+          <button
+            class="preset-chip"
+            onclick="loadPreset('Fe2O3', 'Iron Oxide')"
+          >
+            Fe₂O₃ rust
+          </button>
+        </div>
+      </div>
+
+      <div class="results" id="results">
+        <div class="compound-banner">
+          <div class="compound-name" id="res-name"></div>
+          <div class="compound-formula-display" id="res-formula-display"></div>
+          <div><span class="compound-type" id="res-type"></span></div>
+        </div>
+
+        <!-- Molar mass -->
+        <div class="mass-hero">
+          <div class="mass-label">▸ MOLAR MASS</div>
+          <div class="mass-number" id="res-mass">—</div>
+          <div class="mass-unit">g · mol⁻¹</div>
+          <div class="mass-breakdown" id="res-breakdown"></div>
+        </div>
+
+        <!-- Quick stats -->
+        <div class="stats-row" id="res-stats"></div>
+
+        <!-- Atom cards -->
+        <div class="section-head">▸ ATOMIC COMPOSITION</div>
+        <div class="atom-grid" id="atom-grid"></div>
+
+        <!-- Mass % composition pie -->
+        <div class="composition-section">
+          <div class="section-head">▸ MASS COMPOSITION (%)</div>
+          <div class="comp-row">
+            <div class="pie-wrap" id="pie-chart">
+              <div class="pie-inner">
+                <div class="pie-center-val" id="pie-atoms">—</div>
+                <div class="pie-center-lbl">ATOMS</div>
+              </div>
+            </div>
+            <div class="legend" id="pie-legend"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // ===================== PARTICLES =====================
+      (function () {
+        const wrap = document.getElementById("particles");
+        for (let i = 0; i < 30; i++) {
+          const p = document.createElement("div");
+          p.className = "particle";
+          const x = Math.random() * 100,
+            y = Math.random() * 100;
+          const dx = (Math.random() - 0.5) * 200,
+            dy = -(50 + Math.random() * 300);
+          p.style.cssText = `left:${x}%;top:${y}%;--dx:${dx}px;--dy:${dy}px;
+      animation-duration:${4 + Math.random() * 8}s;animation-delay:${Math.random() * 8}s;
+      width:${1 + Math.random() * 3}px;height:${1 + Math.random() * 3}px;`;
+          wrap.appendChild(p);
+        }
+      })();
+
+      // ===================== ELEMENT DATA =====================
+      const ELEMENTS = {
+        H: { name: "Hydrogen", mass: 1.008, color: "#00e5ff" },
+        He: { name: "Helium", mass: 4.0026, color: "#ffe0b2" },
+        Li: { name: "Lithium", mass: 6.941, color: "#ea80fc" },
+        Be: { name: "Beryllium", mass: 9.0122, color: "#ccff90" },
+        B: { name: "Boron", mass: 10.811, color: "#ffab40" },
+        C: { name: "Carbon", mass: 12.011, color: "#a8ff78" },
+        N: { name: "Nitrogen", mass: 14.007, color: "#448aff" },
+        O: { name: "Oxygen", mass: 15.999, color: "#ff5252" },
+        F: { name: "Fluorine", mass: 18.998, color: "#ccff90" },
+        Ne: { name: "Neon", mass: 20.18, color: "#00e5ff" },
+        Na: { name: "Sodium", mass: 22.99, color: "#ff80ab" },
+        Mg: { name: "Magnesium", mass: 24.305, color: "#80cbc4" },
+        Al: { name: "Aluminum", mass: 26.982, color: "#b0bec5" },
+        Si: { name: "Silicon", mass: 28.086, color: "#b0bec5" },
+        P: { name: "Phosphorus", mass: 30.974, color: "#ffab40" },
+        S: { name: "Sulfur", mass: 32.065, color: "#ffd740" },
+        Cl: { name: "Chlorine", mass: 35.453, color: "#69f0ae" },
+        Ar: { name: "Argon", mass: 39.948, color: "#b3e5fc" },
+        K: { name: "Potassium", mass: 39.098, color: "#ea80fc" },
+        Ca: { name: "Calcium", mass: 40.078, color: "#e0e0e0" },
+        Fe: { name: "Iron", mass: 55.845, color: "#ff8a65" },
+        Co: { name: "Cobalt", mass: 58.933, color: "#80deea" },
+        Ni: { name: "Nickel", mass: 58.693, color: "#a5d6a7" },
+        Cu: { name: "Copper", mass: 58.693, color: "#b0bec5" },
+        Zn: { name: "Zinc", mass: 65.38, color: "#90caf9" },
+        Br: { name: "Bromine", mass: 79.904, color: "#ff6e40" },
+        I: { name: "Iodine", mass: 126.904, color: "#ce93d8" },
+        Ag: { name: "Silver", mass: 107.868, color: "#e0e0e0" },
+        Au: { name: "Gold", mass: 196.967, color: "#ffd740" },
+        Hg: { name: "Mercury", mass: 200.592, color: "#b0bec5" },
+        Pb: { name: "Lead", mass: 207.2, color: "#90a4ae" },
+      };
+
+      const KNOWN_COMPOUNDS = {
+        C6H12O6: { name: "Glucose", type: "Monosaccharide / Simple Sugar" },
+        C12H22O11: { name: "Sucrose", type: "Disaccharide / Table Sugar" },
+        C2H5OH: { name: "Ethanol", type: "Alcohol" },
+        C8H10N4O2: { name: "Caffeine", type: "Alkaloid / Stimulant" },
+        C27H46O: { name: "Cholesterol", type: "Steroid / Lipid" },
+        C9H8O4: { name: "Aspirin", type: "NSAID / Analgesic" },
+        NaCl: { name: "Sodium Chloride", type: "Ionic Salt" },
+        H2O: { name: "Water", type: "Inorganic / Universal Solvent" },
+        H2SO4: { name: "Sulfuric Acid", type: "Strong Mineral Acid" },
+        NH3: { name: "Ammonia", type: "Base / Fertilizer precursor" },
+        CO2: { name: "Carbon Dioxide", type: "Inorganic Gas / Greenhouse" },
+        C3H7NO2: { name: "Alanine", type: "Amino Acid" },
+        C6H8O7: { name: "Citric Acid", type: "Weak Organic Acid" },
+        Fe2O3: { name: "Iron(III) Oxide", type: "Metal Oxide / Rust" },
+        CaCO3: { name: "Calcium Carbonate", type: "Mineral / Limestone" },
+        CH4: { name: "Methane", type: "Alkane / Natural Gas" },
+        C6H6: { name: "Benzene", type: "Aromatic Hydrocarbon" },
+        C3H8: { name: "Propane", type: "Alkane / LPG" },
+      };
+
+      // ===================== FORMULA PARSER =====================
+      function parseFormulaString(formula) {
+        // Supports nested groups: (CH3)2, [NH4]+, simple elements
+        function parseTokens(str, i) {
+          const counts = {};
+          while (i < str.length) {
+            if (str[i] === "(" || str[i] === "[") {
+              const close = str[i] === "(" ? ")" : "]";
+              let j = i + 1;
+              const sub = parseTokens(str, j);
+              i = sub.end + 1;
+              // read multiplier
+              let numStr = "";
+              while (i < str.length && /\d/.test(str[i])) {
+                numStr += str[i++];
+              }
+              const mult = numStr ? parseInt(numStr) : 1;
+              for (const [el, n] of Object.entries(sub.counts))
+                counts[el] = (counts[el] || 0) + n * mult;
+            } else if (str[i] === ")" || str[i] === "]") {
+              return { counts, end: i };
+            } else if (/[A-Z]/.test(str[i])) {
+              let el = str[i++];
+              while (i < str.length && /[a-z]/.test(str[i])) el += str[i++];
+              let numStr = "";
+              while (i < str.length && /\d/.test(str[i])) numStr += str[i++];
+              const n = numStr ? parseInt(numStr) : 1;
+              counts[el] = (counts[el] || 0) + n;
+            } else if (/[0-9]/.test(str[i])) {
+              i++; // skip stray numbers (shouldn't happen)
+            } else {
+              i++; // skip +/- charge markers
+            }
+          }
+          return { counts, end: i };
+        }
+        const cleaned = formula.trim().replace(/\s/g, "");
+        if (!cleaned) throw new Error("Empty formula");
+        // Validate characters
+        if (/[^A-Za-z0-9\(\)\[\]\+\-]/.test(cleaned))
+          throw new Error("Invalid characters in formula");
+        const result = parseTokens(cleaned, 0);
+        // Validate all elements
+        for (const el of Object.keys(result.counts)) {
+          if (!ELEMENTS[el]) throw new Error(`Unknown element: "${el}"`);
+        }
+        if (Object.keys(result.counts).length === 0)
+          throw new Error("No elements found");
+        return result.counts;
+      }
+
+      function getElClass(sym) {
+        return ELEMENTS[sym]
+          ? "el-" + (document.querySelector(".el-" + sym) ? sym : "default")
+          : "el-default";
+      }
+
+      function getElColor(sym) {
+        return ELEMENTS[sym]?.color || "#8888aa";
+      }
+
+      // ===================== COMPOUND TYPE GUESSER =====================
+      function guessType(counts, formula) {
+        const els = Object.keys(counts);
+        const has = (e) => counts[e] > 0;
+        if (els.length === 1) return "Monoelemental";
+        if (
+          has("C") &&
+          has("H") &&
+          has("O") &&
+          !has("N") &&
+          !has("P") &&
+          !has("S")
+        ) {
+          const ratio = counts["H"] / counts["O"];
+          if (ratio === 2) return "Carbohydrate (CH₂O)ₙ";
+          return "Organic Compound (C,H,O)";
+        }
+        if (has("C") && has("H") && has("N") && has("O"))
+          return "Organic Nitrogen Compound";
+        if (has("C") && has("H") && !has("O") && !has("N"))
+          return "Hydrocarbon";
+        if (!has("C") && els.length === 2) return "Binary Inorganic Compound";
+        if (has("Na") || has("K") || has("Ca") || has("Mg"))
+          return "Salt / Ionic Compound";
+        return "Chemical Compound";
+      }
+
+      // ===================== PIE CHART (conic-gradient) =====================
+      function buildPie(atoms, totalMass) {
+        const colors = atoms.map((a) => getElColor(a.symbol));
+        let pcts = atoms.map((a) => (a.massContrib / totalMass) * 100);
+        // Build conic gradient
+        let deg = 0,
+          stops = [];
+        pcts.forEach((p, i) => {
+          const end = deg + p * 3.6;
+          stops.push(`${colors[i]} ${deg.toFixed(1)}deg ${end.toFixed(1)}deg`);
+          deg = end;
+        });
+        document.getElementById("pie-chart").style.background =
+          `conic-gradient(${stops.join(",")})`;
+        document.getElementById("pie-atoms").textContent = atoms.reduce(
+          (s, a) => s + a.count,
+          0,
+        );
+
+        const legend = document.getElementById("pie-legend");
+        legend.innerHTML = atoms
+          .map(
+            (a, i) => `
+    <div class="legend-item">
+      <div class="legend-swatch" style="background:${colors[i]}"></div>
+      <span style="color:${colors[i]};font-weight:600;">${a.symbol}</span>
+      <span style="color:var(--text);">${a.name}</span>
+      <span class="legend-pct">${pcts[i].toFixed(1)}%</span>
+    </div>`,
+          )
+          .join("");
+      }
+
+      // ===================== MAIN PARSE =====================
+      function parseFormula() {
+        const raw = document.getElementById("formula-input").value.trim();
+        const errEl = document.getElementById("error-line");
+        errEl.classList.remove("show");
+
+        if (!raw) {
+          showError("⚠ Enter a molecular formula to parse");
+          return;
+        }
+
+        let counts;
+        try {
+          counts = parseFormulaString(raw);
+        } catch (e) {
+          showError("⚠ " + e.message);
+          return;
+        }
+
+        const formulaKey = raw.replace(/\s/g, "");
+        const known = KNOWN_COMPOUNDS[formulaKey];
+
+        // Build atoms array
+        // Sort: C first, H second, then alphabetical (Hill system)
+        const symbols = Object.keys(counts).sort((a, b) => {
+          if (a === "C") return -1;
+          if (b === "C") return 1;
+          if (a === "H") return -1;
+          if (b === "H") return 1;
+          return a.localeCompare(b);
+        });
+
+        let totalMass = 0;
+        const atoms = symbols.map((sym) => {
+          const el = ELEMENTS[sym];
+          const count = counts[sym];
+          const contrib = el.mass * count;
+          totalMass += contrib;
+          return {
+            symbol: sym,
+            name: el.name,
+            mass: el.mass,
+            count,
+            massContrib: contrib,
+          };
+        });
+
+        // Render
+        const results = document.getElementById("results");
+        results.classList.remove("show");
+        void results.offsetWidth; // reflow for re-animation
+        results.classList.add("show");
+
+        // Name & type
+        document.getElementById("res-name").textContent = known
+          ? known.name
+          : formulaKey;
+        document.getElementById("res-formula-display").textContent = atoms
+          .map((a) => `${a.symbol}${a.count > 1 ? a.count : ""}`)
+          .join(" · ");
+        document.getElementById("res-type").textContent = known
+          ? known.type
+          : guessType(counts, formulaKey);
+
+        // Molar mass
+        document.getElementById("res-mass").textContent = totalMass.toFixed(3);
+
+        // Breakdown
+        const breakdown =
+          atoms
+            .map(
+              (a) =>
+                `  ${a.symbol.padEnd(3)} × ${String(a.count).padStart(3)}  ×  ${a.mass.toFixed(4).padStart(8)} g/mol  =  ${a.massContrib.toFixed(4)} g/mol`,
+            )
+            .join("\n") +
+          `\n${"─".repeat(52)}\n  TOTAL MOLAR MASS: ${totalMass.toFixed(4)} g/mol`;
+        document.getElementById("res-breakdown").textContent = breakdown;
+
+        // Stats
+        const totalAtoms = atoms.reduce((s, a) => s + a.count, 0);
+        const heaviest = [...atoms].sort((a, b) => b.mass - a.mass)[0];
+        document.getElementById("res-stats").innerHTML = `
+    <div class="stat-box"><div class="stat-val">${totalAtoms}</div><div class="stat-lbl">Total Atoms</div></div>
+    <div class="stat-box"><div class="stat-val">${atoms.length}</div><div class="stat-lbl">Elements</div></div>
+    <div class="stat-box"><div class="stat-val">${((totalMass / 6.022e23) * 1e24).toFixed(3)} yg</div><div class="stat-lbl">Mass / Molecule</div></div>
+    <div class="stat-box"><div class="stat-val">${heaviest.symbol}</div><div class="stat-lbl">Heaviest Element</div></div>
+    <div class="stat-box"><div class="stat-val">${(totalMass / 1000).toFixed(5)} kg</div><div class="stat-lbl">1 mol in kg</div></div>
+    <div class="stat-box"><div class="stat-val">${(6.022e23 * totalAtoms).toExponential(3)}</div><div class="stat-lbl">Atoms per mole</div></div>`;
+
+        // Atom cards
+        document.getElementById("atom-grid").innerHTML = atoms
+          .map((a, i) => {
+            const pct = ((a.massContrib / totalMass) * 100).toFixed(1);
+            const color = getElColor(a.symbol);
+            return `
+    <div class="atom-card" style="animation-delay:${i * 0.06}s; border-color: ${color}22;">
+      <div class="atom-symbol-big" style="color:${color};text-shadow:0 0 16px ${color}66;">${a.symbol}</div>
+      <div class="atom-element-name">${a.name.toUpperCase()}</div>
+      <div class="atom-count" style="color:${color};">×${a.count}</div>
+      <div class="atom-mass-contrib" style="color:${color}aa;">
+        ${a.mass.toFixed(4)} × ${a.count} = <span style="color:${color};">${a.massContrib.toFixed(4)}</span> g/mol
+      </div>
+      <div class="pct-bar" style="background:${color};width:${pct}%;max-width:100%;"></div>
+      <div class="atom-pct">${pct}%</div>
+    </div>`;
+          })
+          .join("");
+
+        // Pie chart
+        buildPie(atoms, totalMass);
+      }
+
+      function showError(msg) {
+        const e = document.getElementById("error-line");
+        e.textContent = msg;
+        e.classList.add("show");
+      }
+
+      function loadPreset(formula, name) {
+        document.getElementById("formula-input").value = formula;
+        parseFormula();
+      }
+
+      // Auto-parse on load with glucose
+      window.onload = () => {
+        document.getElementById("formula-input").value = "C6H12O6";
+        parseFormula();
+      };
+    </script>
+  </body>
+</html>
